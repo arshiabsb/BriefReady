@@ -55,3 +55,4 @@ npm run dev
 - **Planning & research:** Claude (Round 1/2 planning and prompt drafting).
 - **Build & hosting:** [Lovable](https://lovable.dev) (live app at [https://brief-beacon-clarity.lovable.app](https://brief-beacon-clarity.lovable.app/)).
 - **In-app analysis:** Gemini / Lovable built-in AI for request extraction, with code-side quote checks and Zod validation.
+  
