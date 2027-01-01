@@ -1,4 +1,4 @@
-# Brief Beacon Clarity
+# BriefReady
 
 Build BriefReady, a responsive web app. No login, no database.
 The user pastes a client's website/app request (or loads a sample) and clicks Review.
