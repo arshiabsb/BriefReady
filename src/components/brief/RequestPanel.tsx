@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { FileText, Loader2, Pencil, RotateCcw, ShieldAlert, Sparkles, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MAX_REQUEST_LENGTH } from "@/lib/brief/model";
@@ -12,6 +12,7 @@ const MARK = {
   confirmed: "rounded-xs bg-confirmed-soft text-foreground",
   unclear: "rounded-xs bg-unclear-soft text-foreground",
 } as const;
+const ACTIVE_MARK = "rounded-xs bg-marker text-foreground outline-2 outline-offset-1 outline-foreground/60";
 
 export function RequestPanel({
   text,
@@ -19,6 +20,7 @@ export function RequestPanel({
   review,
   showHighlights,
   onShowHighlights,
+  active,
   pending,
   inputError,
   failure,
@@ -31,6 +33,8 @@ export function RequestPanel({
   review: StoredReview | null;
   showHighlights: boolean;
   onShowHighlights: (v: boolean) => void;
+  /** The quote of the point the user clicked; a new object each click so it scrolls into view again. */
+  active: { quote: string } | null;
   pending: boolean;
   inputError: string | null;
   failure: string | null;
@@ -42,9 +46,14 @@ export function RequestPanel({
   const changed = review !== null && review.reviewedText !== text.trim();
   const highlights = review !== null && showHighlights && !changed;
   const segments = useMemo(
-    () => (review ? highlightSegments(review.reviewedText, review.points) : []),
-    [review],
+    () => (review ? highlightSegments(review.reviewedText, review.points, active?.quote ?? null) : []),
+    [review, active],
   );
+  const firstActive = segments.findIndex((s) => s.active);
+  const activeRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (highlights && active) activeRef.current?.scrollIntoView({ block: "center" });
+  }, [highlights, active]);
 
   return (
     <Sheet>
@@ -78,8 +87,13 @@ export function RequestPanel({
               className="max-h-[60vh] min-h-64 overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-background px-3 py-2 text-[15px] leading-7"
             >
               {segments.map((s, i) =>
-                s.kind === "plain" ? s.text : (
-                  <mark key={i} className={MARK[s.kind]}>
+                s.kind === "plain" && !s.active ? s.text : (
+                  <mark
+                    key={i}
+                    ref={i === firstActive ? activeRef : null}
+                    data-active={s.active}
+                    className={cn(MARK[s.kind], s.active && ACTIVE_MARK)}
+                  >
                     {s.text}
                   </mark>
                 ),
@@ -92,6 +106,11 @@ export function RequestPanel({
               <span className="inline-flex items-center gap-1.5">
                 <span className="size-3 rounded-xs bg-unclear-soft" /> Unclear or vague
               </span>
+              {firstActive !== -1 && (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="size-3 rounded-xs bg-marker" /> Selected quote
+                </span>
+              )}
             </div>
           </div>
         ) : (

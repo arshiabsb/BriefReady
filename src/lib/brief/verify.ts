@@ -99,7 +99,7 @@ export function verifyPoints(
     if (seen.has(key)) continue;
     seen.add(key);
     const vague = hasVagueWord(p.value) || hasVagueWord(p.quote);
-    points.push({ ...p, label: vague ? "Unclear" : p.label, id: `p${points.length + 1}` });
+    points.push({ ...p, label: vague ? "Unclear" : p.label, id: `p${points.length + 1}`, source: "request" });
   }
   return { points, dropped };
 }
@@ -127,12 +127,20 @@ export function areaStatus(area: AreaId, review: Pick<Review, "points" | "notRel
   return "Missing";
 }
 
-export type Segment = { text: string; kind: "plain" | "confirmed" | "unclear" };
+export type Segment = { text: string; kind: "plain" | "confirmed" | "unclear"; active: boolean };
 
-/** Splits the request into runs to colour: quotes behind Confirmed and Unclear points, and vague words. */
-export function highlightSegments(request: string, points: Point[]): Segment[] {
+/**
+ * Splits the request into runs to colour: quotes behind Confirmed and Unclear
+ * points, and vague words. The run behind `activeQuote`, the point the user
+ * clicked, is flagged active.
+ */
+export function highlightSegments(request: string, points: Point[], activeQuote: string | null = null): Segment[] {
   const marks = new Uint8Array(request.length);
+  const active = new Uint8Array(request.length);
+  const chosen = activeQuote === null ? null : findQuoteRange(request, activeQuote);
+  if (chosen) active.fill(1, chosen.start, chosen.end);
   for (const p of points) {
+    if (p.source === "reply") continue;
     const r = findQuoteRange(request, p.quote);
     if (!r) continue;
     const v = p.label === "Unclear" ? 2 : 1;
@@ -145,8 +153,12 @@ export function highlightSegments(request: string, points: Point[]): Segment[] {
   const out: Segment[] = [];
   let from = 0;
   for (let i = 1; i <= request.length; i++) {
-    if (i === request.length || marks[i] !== marks[from]) {
-      out.push({ text: request.slice(from, i), kind: kinds[marks[from] ?? 0] ?? "plain" });
+    if (i === request.length || marks[i] !== marks[from] || active[i] !== active[from]) {
+      out.push({
+        text: request.slice(from, i),
+        kind: kinds[marks[from] ?? 0] ?? "plain",
+        active: active[from] === 1,
+      });
       from = i;
     }
   }

@@ -53,7 +53,11 @@ export const aiEnvelopeSchema = z.object({
   notRelevant: z.array(z.unknown()).max(20).default([]),
 });
 
-export const pointSchema = aiPointSchema.extend({ id: z.string() });
+/** A point comes from the request, or from the client's reply to a question. */
+export const pointSchema = aiPointSchema.extend({
+  id: z.string(),
+  source: z.enum(["request", "reply"]).default("request"),
+});
 export type Point = z.infer<typeof pointSchema>;
 
 export const reviewSchema = z.object({

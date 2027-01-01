@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -17,9 +17,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import { BriefPanel } from "@/components/brief/BriefPanel";
 import { ChecklistPanel } from "@/components/brief/ChecklistPanel";
+import { QuestionsPanel } from "@/components/brief/QuestionsPanel";
+import { ReadyPanel } from "@/components/brief/ReadyPanel";
 import { RequestPanel } from "@/components/brief/RequestPanel";
 import { Pill, Sheet, StatusPill } from "@/components/brief/bits";
-import { AREAS, validateRequestText } from "@/lib/brief/model";
+import { AREAS, validateRequestText, type AreaId } from "@/lib/brief/model";
+import { selectQuestions } from "@/lib/brief/questions";
+import { answerPoints, applyReply, type Answers, type ApplyResult } from "@/lib/brief/reply";
 import {
   DRAFT_KEY,
   briefToText,
@@ -28,6 +32,8 @@ import {
   checklistToText,
   countUserItems,
   draftSchema,
+  syncBrief,
+  syncChecklist,
   type Brief,
   type ChecklistItem,
   type StoredReview,
@@ -64,8 +70,19 @@ function Index() {
   const [checklist, setChecklist] = useState<ChecklistItem[]>([]);
   const [inputError, setInputError] = useState<string | null>(null);
   const [showHighlights, setShowHighlights] = useState(true);
-  const latest = useRef({ brief, checklist });
-  latest.current = { brief, checklist };
+  const [answers, setAnswers] = useState<Answers>({});
+  const [active, setActive] = useState<{ quote: string } | null>(null);
+  const [reviewRun, setReviewRun] = useState(0);
+  const latest = useRef({ brief, checklist, answers });
+  latest.current = { brief, checklist, answers };
+
+  // Questions come from the request alone, so their numbers hold while replies are applied.
+  const questions = useMemo(() => (review ? selectQuestions(review) : []), [review]);
+  // What the screen shows: the request's points plus the client's answers.
+  const shown = useMemo(
+    () => (review ? { ...review, points: [...review.points, ...answerPoints(answers)] } : null),
+    [review, answers],
+  );
 
   // Restore the saved draft once, in the browser.
   useEffect(() => {
@@ -77,6 +94,7 @@ function Index() {
         setReview(parsed.data.review);
         setBrief(parsed.data.brief);
         setChecklist(parsed.data.checklist);
+        setAnswers(parsed.data.answers);
       }
     } catch {
       // An unreadable draft is ignored.
@@ -87,11 +105,11 @@ function Index() {
   useEffect(() => {
     if (!loaded) return;
     try {
-      window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ text, review, brief, checklist }));
+      window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ text, review, brief, checklist, answers }));
     } catch {
       // Storage can be full or blocked; the app still works without it.
     }
-  }, [loaded, text, review, brief, checklist]);
+  }, [loaded, text, review, brief, checklist, answers]);
 
   const callReview = useServerFn(reviewRequest);
   const mutation = useMutation({
@@ -106,9 +124,20 @@ function Index() {
         dropped: result.dropped,
         reviewedText: request.trim(),
       });
-      setBrief(buildBrief(result.points, latest.current.brief));
-      setChecklist(buildChecklist(result.points, latest.current.checklist));
+      // Answers stay with questions that are still being asked.
+      const asked = new Set<string>(selectQuestions(result).map((q) => q.id));
+      const keptAnswers: Answers = {};
+      for (const area of AREAS) {
+        const answer = latest.current.answers[area.id];
+        if (answer && asked.has(area.id)) keptAnswers[area.id] = answer;
+      }
+      const all = [...result.points, ...answerPoints(keptAnswers)];
+      setAnswers(keptAnswers);
+      setBrief(buildBrief(all, latest.current.brief));
+      setChecklist(buildChecklist(all, latest.current.checklist));
       setShowHighlights(true);
+      setActive(null);
+      setReviewRun((n) => n + 1);
       if (kept > 0) toast.success(`Review updated. Kept ${kept} of your own ${kept === 1 ? "line" : "lines"}.`);
     },
   });
@@ -146,12 +175,46 @@ function Index() {
     setReview(null);
     setBrief({});
     setChecklist([]);
+    setAnswers({});
+    setActive(null);
     setInputError(null);
     mutation.reset();
   };
 
+  const updateAnswers = (next: Answers, areas: AreaId[]) => {
+    const points = answerPoints(next);
+    setAnswers(next);
+    setBrief(syncBrief(brief, areas, points));
+    setChecklist(syncChecklist(checklist, areas, points));
+  };
+
+  const applyClientReply = (raw: string): ApplyResult => {
+    const result = applyReply(questions, answers, raw);
+    if (result.ok) {
+      const areas = result.changes.filter((c) => c.kind !== "unchanged").map((c) => c.questionId);
+      if (areas.length > 0) updateAnswers(result.answers, areas);
+    }
+    return result;
+  };
+
+  const removeAnswer = (id: AreaId) => {
+    const next = { ...answers };
+    delete next[id];
+    updateAnswers(next, [id]);
+  };
+
+  const showQuote = (quote: string) => {
+    if (!review) return;
+    if (review.reviewedText !== text.trim()) {
+      toast("The request has changed since the last review. Review again to see where quotes are.");
+      return;
+    }
+    setShowHighlights(true);
+    setActive({ quote });
+  };
+
   const counts = { Confirmed: 0, Unclear: 0, Missing: 0, "Not relevant": 0 };
-  if (review) for (const area of AREAS) counts[areaStatus(area.id, review)]++;
+  if (shown) for (const area of AREAS) counts[areaStatus(area.id, shown)]++;
   const hasDraft = text !== "" || review !== null;
 
   return (
@@ -213,7 +276,11 @@ function Index() {
               }}
               review={review}
               showHighlights={showHighlights}
-              onShowHighlights={setShowHighlights}
+              onShowHighlights={(v) => {
+                setShowHighlights(v);
+                if (!v) setActive(null);
+              }}
+              active={active}
               pending={mutation.isPending}
               inputError={inputError}
               failure={failure}
@@ -224,7 +291,7 @@ function Index() {
           </div>
 
           <div className="min-w-0 space-y-6">
-            {review ? (
+            {review && shown ? (
               <>
                 <Sheet className="px-5 py-4">
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
@@ -238,7 +305,7 @@ function Index() {
                     </div>
                     <CopyButton
                       label="Copy all"
-                      getText={() => `${briefToText(brief, review)}\n\n${checklistToText(checklist)}`}
+                      getText={() => `${briefToText(brief, shown)}\n\n${checklistToText(checklist)}`}
                     />
                   </div>
                   {review.vagueWords.length > 0 && (
@@ -254,7 +321,21 @@ function Index() {
                     </p>
                   )}
                 </Sheet>
-                <BriefPanel review={review} brief={brief} onChange={setBrief} />
+                <ReadyPanel review={shown} questions={questions} />
+                <QuestionsPanel
+                  key={reviewRun}
+                  questions={questions}
+                  answers={answers}
+                  onApply={applyClientReply}
+                  onRemove={removeAnswer}
+                />
+                <BriefPanel
+                  review={shown}
+                  brief={brief}
+                  onChange={setBrief}
+                  activeQuote={active?.quote ?? null}
+                  onShowQuote={showQuote}
+                />
                 <ChecklistPanel items={checklist} onChange={setChecklist} />
               </>
             ) : (

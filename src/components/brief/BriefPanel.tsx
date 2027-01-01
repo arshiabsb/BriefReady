@@ -4,16 +4,40 @@ import { Button } from "@/components/ui/button";
 import { AREAS, type AreaId } from "@/lib/brief/model";
 import { TBC, briefToText, isUserText, type Brief, type BriefItem, type StoredReview } from "@/lib/brief/draft";
 import { areaStatus } from "@/lib/brief/verify";
+import { cn } from "@/lib/utils";
 import { CopyButton, LineInput, Sheet, StatusPill, UserPill } from "./bits";
+
+/** A point's quote: click it to see where it sits in the original request. */
+function QuoteButton({ quote, active, onShow }: { quote: string; active: boolean; onShow: (q: string) => void }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onShow(quote)}
+      aria-pressed={active}
+      title="Show in the request"
+      className={cn(
+        "block cursor-pointer rounded-xs text-left font-mono text-xs leading-5 text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring",
+        active && "bg-marker text-foreground",
+      )}
+    >
+      <span className="sr-only">Show in the request: </span>“{quote}”
+    </button>
+  );
+}
 
 export function BriefPanel({
   review,
   brief,
   onChange,
+  activeQuote,
+  onShowQuote,
 }: {
   review: StoredReview;
   brief: Brief;
   onChange: (next: Brief) => void;
+  /** The quote currently highlighted in the request. */
+  activeQuote: string | null;
+  onShowQuote: (quote: string) => void;
 }) {
   const [focusId, setFocusId] = useState<string | null>(null);
 
@@ -25,7 +49,8 @@ export function BriefPanel({
         <div className="min-w-0">
           <h2 className="font-display text-2xl leading-tight">Brief</h2>
           <p className="text-sm text-muted-foreground">
-            Only confirmed facts are filled in. Edit any line or add your own.
+            Only confirmed facts are filled in. Edit any line, add your own, or click a quote to find it in the
+            request.
           </p>
         </div>
         <CopyButton label="Copy brief" getText={() => briefToText(brief, review)} />
@@ -36,6 +61,9 @@ export function BriefPanel({
           const items = brief[area.id] ?? [];
           const status = areaStatus(area.id, review);
           const unclear = review.points.filter((p) => p.area === area.id && p.label === "Unclear");
+          const answered = review.points.some(
+            (p) => p.area === area.id && p.source === "reply" && p.label === "Confirmed",
+          );
           return (
             <div key={area.id} data-testid={`area-${area.id}`} className="px-5 py-4">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -70,9 +98,13 @@ export function BriefPanel({
                       <div className="px-2">
                         {user ? (
                           <UserPill />
+                        ) : item.reply ? (
+                          <p className="font-mono text-xs leading-5 text-muted-foreground">
+                            Client reply: “{item.reply}”
+                          </p>
                         ) : (
                           item.quote && (
-                            <p className="font-mono text-xs leading-5 text-muted-foreground">“{item.quote}”</p>
+                            <QuoteButton quote={item.quote} active={activeQuote === item.quote} onShow={onShowQuote} />
                           )
                         )}
                       </div>
@@ -85,9 +117,15 @@ export function BriefPanel({
                 <ul className="mt-3 space-y-1.5 rounded-md bg-unclear-soft/60 px-3 py-2">
                   {unclear.map((p) => (
                     <li key={p.id} className="text-sm leading-5 text-foreground">
-                      <span className="font-medium text-unclear">Unclear: </span>
+                      <span className="font-medium text-unclear">
+                        {answered && p.source === "request" ? "Was unclear, answered in the reply: " : "Unclear: "}
+                      </span>
                       {p.value}
-                      <span className="block font-mono text-xs text-muted-foreground">“{p.quote}”</span>
+                      {p.source === "reply" ? (
+                        <span className="block font-mono text-xs text-muted-foreground">Client reply: “{p.quote}”</span>
+                      ) : (
+                        <QuoteButton quote={p.quote} active={activeQuote === p.quote} onShow={onShowQuote} />
+                      )}
                     </li>
                   ))}
                 </ul>

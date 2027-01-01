@@ -79,9 +79,17 @@ export function UserPill() {
   return <Pill className="bg-user-soft text-user">{USER_LABEL}</Pill>;
 }
 
-export function Sheet({ className, children }: { className?: string; children: React.ReactNode }) {
+export function Sheet({
+  className,
+  children,
+  ...rest
+}: {
+  className?: string;
+  children: React.ReactNode;
+  "data-testid"?: string;
+}) {
   return (
-    <section className={cn("rounded-lg border border-border bg-card shadow-sheet", className)}>
+    <section className={cn("rounded-lg border border-border bg-card shadow-sheet", className)} {...rest}>
       {children}
     </section>
   );
