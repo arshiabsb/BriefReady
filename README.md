@@ -1,58 +1,84 @@
 # BriefReady
 
-Build BriefReady, a responsive web app. No login, no database.
-The user pastes a client's website/app request (or loads a sample) and clicks Review.
-A server function uses a Gemini model to return JSON points: area, label
-(Confirmed/Unclear), value, exact quote. Validate with Zod.
-In code, check every quote exists in the request (ignore case and spacing);
-drop any that don't. Never invent facts.
-Areas: goal, audience, roles/accounts, pages, features, notifications, content,
-data and error cases, design, platform, deadline, budget, responsibilities,
-acceptance criteria. Relevant areas with no point are Missing.
-Flag vague words (modern, simple, ASAP, quickly, user-friendly) as Unclear.
-Show the original beside an editable brief and deliverables checklist.
-Use only Confirmed facts; otherwise write "To be confirmed".
-User edits are labelled "Added by user". Add copy buttons.
-Save drafts in localStorage. Handle empty, too short, over 5000 characters,
-AI failure with retry, and repeat reviews. Rate limit the server function.
-Warn users not to paste personal data, as text is sent to an AI service.
+Turn a vague client request into an editable brief that shows what is **Confirmed**, **Unclear** and **Missing**.
 
-This project was built with [Lovable](https://lovable.dev).
+**Live demo:** https://brief-beacon-clarity.lovable.app/
 
-**Live app**: https://brief-beacon-clarity.lovable.app
+Team **Umbra** | Arshia Bhandari, B.Tech, SRMIST | MeetAndHack, Round 2
 
-## Build with Lovable
+## The problem
 
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/c1401dd6-395d-42ad-a2ea-a584ef95adac).
+Freelancers and small teams often receive requests such as "Build a modern website quickly." Pages, features, content, deadline and the definition of done are missing. Guessing them leads to rework and delays.
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+## Features
 
-## Development
+- Paste a request, or load a sample, and see it beside the review
+- Confirmed, Unclear and Missing labels, backed by exact quotes
+- Vague words such as "simple" and "ASAP" flagged
+- Editable brief and deliverables checklist with copy buttons
+- Up to five prioritised questions with lettered options
+- Reply codes such as `1B 2AC 3D(only admins)` update the brief
+- Click a point to highlight its evidence
+- "Ready to start?" panel listing blockers
+- Drafts saved in the browser
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+## How to use
 
-```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
+1. Paste the client's request and click **Review**.
+2. Check each point against its quote and edit where needed.
+3. Copy the questions and send them to the client.
+4. Paste the reply codes to update the brief.
+5. Copy the brief and checklist.
+
+## How it works
+
+Request → server function → Gemini model → schema validation → quote check → gap check → brief and questions → human review
+
+A point is kept only if its quote appears in the original request. Questions come from a hand-written question bank, and reply codes are read by ordinary code, not AI.
+
+## Tech stack
+
+Lovable, TanStack Start, React, TypeScript, Tailwind CSS, Gemini, Zod, Vitest
+
+## Run locally
+
+```bash
+git clone https://github.com/arshiabsb/BriefReady.git
+cd BriefReady
+npm install
 npm run dev
 ```
-## Round 2 Notes & Known Limitations
 
-- **AI provider:** Uses [Lovable](https://lovable.dev)'s built-in AI setup rather than a separate self-hosted Gemini API key.
-- **Rate limiting:** Basic in-memory limit (~5 reviews/min per visitor address); approximate, resets on restart, and can be bypassed.
-- **Reply-code parsing:** One invalid code rejects the entire reply so nothing is half-applied. Single-answer areas (deadline, budget, goal, content, design) accept one letter only.
-- **Vague "Other" notes:** Free-text notes like `"ASAP"` stay **Unclear** instead of being forced to **Confirmed**.
-- **Scope blocker rule:** Scope counts as settled only when both **Goal** and **Pages** are confirmed.
-- **Extra UI control:** Added a **Remove answer** button on each answered question.
-- **Label variability:** Borderline labels (such as *"around £3,000"*) can vary slightly between runs, and not-relevant area paths were rarely triggered in testing.
-- **Repo sync note:** Two-way [Lovable](https://lovable.dev) sync lives on `arshiabsb/brief-beacon-clarity`; this repository (`arshiabsb/BriefReady`) holds a manual snapshot pushed from `main`.
+> **Note:** The AI review uses [Lovable](https://lovable.dev)'s built-in AI service rather than a separate Gemini API key, so no `.env` file is needed for the live demo. Running the AI review locally outside Lovable may require adapting the server function.
 
-## AI Disclosure
+## Tests
 
-- **Planning & research:** Claude (Round 1/2 planning and prompt drafting).
-- **Build & hosting:** [Lovable](https://lovable.dev) (live app at [https://brief-beacon-clarity.lovable.app](https://brief-beacon-clarity.lovable.app/)).
-- **In-app analysis:** Gemini / Lovable built-in AI for request extraction, with code-side quote checks and Zod validation.
-  
+```bash
+npx vitest run
+```
+
+## Privacy and security
+
+- Request text is sent to an AI service. Do not paste personal or confidential data.
+- There are no accounts or database. Drafts stay in your browser.
+- API keys stay on the server.
+
+## Known limitations
+
+- English website and app requests only
+- A real quote can still be misread, so review the brief before using it
+- Free-text client replies must be added by hand
+- Rate limiting is basic (about 5 reviews a minute per visitor), resets on restart and can be bypassed
+
+## Roadmap
+
+1. **Hindi, Punjabi and Hinglish requests**, so users can paste messages as clients write them
+2. **Client sign-off with version history**, so both sides can see what was agreed
+3. **Templates for design and marketing work**, to cover more freelancers
+
+
+## AI disclosure
+
+- **Planning & documentation:** Claude helped plan the project, structure the prompts, and draft documentation.
+- **Code generation & hosting:** [Lovable](https://lovable.dev) generated the app code and hosts the live demo (`https://brief-beacon-clarity.lovable.app/`).
+- **In-app analysis:** Uses Lovable's built-in AI (Gemini) to extract structured points from client requests, paired with Zod validation and code-side quote verification so unverified facts are dropped.
