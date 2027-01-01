@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Review rules (quote check, vague words, area status, brief and checklist text, rate limit) live as pure functions in `src/lib/brief/` and are tested in `src/test/brief.test.ts`. Why: they must behave the same on the server and in the browser, and each is a rule the owner stated.
+- The AI call lives only in `src/lib/review.server.ts`, behind the `reviewRequest` server function; its output is never trusted until `buildReview` has checked it. Why: facts without a matching quote must not reach the screen.
+- No database and no sign-in: the draft is kept in the browser's localStorage, validated with Zod on load. Why: the owner asked for none.
+- The review rate limit is an in-memory sliding window per visitor address, accepted by the owner as approximate. Why: the platform has no rate-limit primitive.
