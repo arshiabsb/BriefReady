@@ -39,3 +39,19 @@ cd <repository-name>
 npm i
 npm run dev
 ```
+## Round 2 Notes & Known Limitations
+
+- **AI provider:** Uses [Lovable](https://lovable.dev)'s built-in AI setup rather than a separate self-hosted Gemini API key.
+- **Rate limiting:** Basic in-memory limit (~5 reviews/min per visitor address); approximate, resets on restart, and can be bypassed.
+- **Reply-code parsing:** One invalid code rejects the entire reply so nothing is half-applied. Single-answer areas (deadline, budget, goal, content, design) accept one letter only.
+- **Vague "Other" notes:** Free-text notes like `"ASAP"` stay **Unclear** instead of being forced to **Confirmed**.
+- **Scope blocker rule:** Scope counts as settled only when both **Goal** and **Pages** are confirmed.
+- **Extra UI control:** Added a **Remove answer** button on each answered question.
+- **Label variability:** Borderline labels (such as *"around £3,000"*) can vary slightly between runs, and not-relevant area paths were rarely triggered in testing.
+- **Repo sync note:** Two-way [Lovable](https://lovable.dev) sync lives on `arshiabsb/brief-beacon-clarity`; this repository (`arshiabsb/BriefReady`) holds a manual snapshot pushed from `main`.
+
+## AI Disclosure
+
+- **Planning & research:** Claude (Round 1/2 planning and prompt drafting).
+- **Build & hosting:** [Lovable](https://lovable.dev) (live app at [https://brief-beacon-clarity.lovable.app](https://brief-beacon-clarity.lovable.app/)).
+- **In-app analysis:** Gemini / Lovable built-in AI for request extraction, with code-side quote checks and Zod validation.
